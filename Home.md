@@ -1,0 +1,1 @@
+Welcome to the TravelGenie_AlexandraHurtado_MarianaValderrama wiki!
