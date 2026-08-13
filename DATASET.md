@@ -49,5 +49,5 @@ OpenStreetMap (via Overpass API) | Names of hotels, restaurants, and tourist att
 <li><strong>Homonymous municipality bug (fixed, but documented):</strong> Colombia has municipalities with repeated names in different departments (e.g., "San Andrés" exists both in the archipelago and in Santander). An early version of the pipeline confused them by matching on name alone; this was fixed by matching on (municipality, department) instead, but it's a reminder that other undetected collisions may exist among the 1,122 municipalities.</li>
 </ol></body></html><!--EndFragment-->
 </body>
-</html># Dataset Description — TravelGenie
+</html>
 
