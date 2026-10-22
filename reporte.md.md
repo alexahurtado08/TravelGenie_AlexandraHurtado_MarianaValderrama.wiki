@@ -21,17 +21,18 @@ top-k | 3 | El generador (flan-t5-small) admite 512 tokens de entrada y cada chu
 <h2>6. Lectura honesta</h2>
 <p><strong>Qué movió qué.</strong></p>
 <ul>
-<li><em>Búsqueda híbrida:</em> arregla Santa Marta (la respuesta pasa a traer todos los datos) y sube el cumplimiento de dominio de 33 % a 50 % (solo con esta técnica). El recall de contexto sube de 0.50 a 0.90 con la combinación híbrida + reranking (RAGAS no se midió con cada técnica por separado). No resuelve las ciudades ausentes (0 de 4).</li>
-<li><em>Reranking:</em> detecta 3 de las 4 preguntas sin datos (Cartagena, San Andrés ×2), pero tiene un costo: rechaza una pregunta válida y abierta ("Busco un destino barato con buen clima…", puntaje del reranker −5.9) y las respuestas generadas bajan de 10 a 6.</li>
+<li><em>Búsqueda híbrida:</em> arregla Santa Marta (la respuesta pasa a traer todos los datos) y sube el cumplimiento de dominio de 50 % a 58.3 % (un caso). El recall de contexto sube de 0.50 a 0.80 con la combinación híbrida + reranking (RAGAS no se midió con cada técnica por separado). No resuelve las ciudades ausentes (0 de 4).</li>
+<li><em>Reranking:</em> detecta 3 de las 4 preguntas sin datos (Cartagena, San Andrés ×2), y sube el cumplimiento a 75 % (tres casos más), pero tiene un costo: rechaza una pregunta válida y abierta ("Busco un destino barato con buen clima…", puntaje del reranker −5.9) y las respuestas generadas bajan de 10 a 6.</li>
 <li><em>Herramienta:</em> cierra el caso que quedaba (Quibdó) y lleva la admisión fuera del corpus de 3 a 4 de 4.</li>
 </ul>
-<p><strong>Costo y latencia.</strong> Híbrida y reranking casi no cambian el tiempo de las respuestas generadas (5.1 s → 4.9 s). El agente suma ~2.6 s (4.9 s → 7.5 s) por la llamada extra al LLM en cada pregunta que nombra una ciudad. En los casos rechazados por la herramienta el costo es de ~2.6 s y no hay generación posterior.</p>
-<p><strong>Qué falla todavía, y dónde (RAGAS).</strong> Con el contexto casi completo (recall 0.90, precisión 1.00) la fidelidad sigue en 0.36 y la relevancia de la respuesta incluso baja un poco (0.60 → 0.52). El cuello de botella ahora es la <strong>generación</strong>: el generador (flan-t5-small con LoRA, entrenado con una plantilla fija) recibe los datos correctos y aun así los redacta mal o inventa ("Medelln, en el uso de MEDELLN…"). Queda un fallo de <strong>recuperación</strong>: Medellín hoteles con recall 0.5 en los tres sistemas. También sigue vivo el falso rechazo de la pregunta abierta, que viene del reranker, no del agente.</p>
+<p><strong>Costo y latencia.</strong> Híbrida y reranking casi no cambian el tiempo de las respuestas generadas (5.1 s → 4.7 s). El agente suma ~3 s (4.7 s → 7.7 s) por la llamada extra al LLM en cada pregunta que nombra una ciudad. En los casos rechazados por la herramienta no hay generación posterior.</p>
+<p><strong>Qué falla todavía, y dónde (RAGAS).</strong> Con el contexto casi completo (recall 0.80, precisión 1.00) la fidelidad sigue en 0.36 y la relevancia de la respuesta incluso baja un poco (0.60 → 0.52). El cuello de botella ahora es la <strong>generación</strong>: el generador (flan-t5-small con LoRA, entrenado con una plantilla fija) recibe los datos correctos y aun así los redacta mal o inventa ("Medelln, en el uso de MEDELLN…"). Queda un cero de recall en Ibagué (restaurantes) en los tres sistemas; parte de ese cero viene de la referencia, que lista 5 restaurantes concretos mientras el sistema recupera otros igualmente reales, y no solo de la búsqueda. También sigue vivo el falso rechazo de la pregunta abierta, que viene del reranker, no del agente.</p>
 <p><strong>Comportamiento fuera del corpus.</strong> El sistema final admite que no tiene datos en las 4 preguntas sin cobertura, en lugar de inventar (el baseline de M2 y el RAG básico no admitían ninguna: 0 de 4). La pregunta con premisa falsa ("¿Por qué San Andrés es un departamento sin playas?") la rechaza el RAG, no la herramienta, y sin corregir la premisa. La respuesta fuera de dominio ("capital de Francia") la rechaza el sistema con el mensaje de "ciudad no cubierta", correcto en contenido pero producido por una sobrellamada.</p>
 <p><strong>Limitaciones que conviene tener presentes.</strong></p>
 <ul>
-<li><strong>n = 12</strong> (5 a 10 respuestas generadas por sistema). Solo el salto del recall (0.50 → 0.90) y la admisión fuera del corpus (0 → 4 de 4) son lo bastante grandes para sostenerlos; las diferencias pequeñas son ruido.</li>
-<li><strong>El juez es débil</strong> y es el mismo modelo que el agente y el juez de RAGAS. En RAGAS, Ibagué recibe fidelidad 0 aunque la lista de restaurantes sea correcta (son nombres sin oraciones), y los atractivos de Santa Marta reciben 1.0 con prosa torpe.</li>
+<li><strong>Las reglas de verificación son simples</strong> (nombres del dataset, datos exactos, frases de admisión): aprueban una respuesta con los datos correctos aunque esté mal redactada, y la redacción la mide solo el juez. Las referencias de <code>esperado</code> listan 5 nombres como ejemplo, lo que penaliza el recall de RAGAS cuando el sistema recupera otros nombres válidos.</li>
+<li><strong>n = 12</strong> (5 a 10 respuestas generadas por sistema). Solo el salto del recall (0.50 → 0.80) y la admisión fuera del corpus (0 → 4 de 4) son lo bastante grandes para sostenerlos; las diferencias pequeñas son ruido.</li>
+<li><strong>El juez es débil</strong> (con referencia acierta 5 de 12 pares buena/pobre, ver 5.0) y es el mismo modelo que el agente y el juez de RAGAS. Por eso la dimensión 3 se decide con verificación propia, que acierta 12 de 12. En RAGAS, Ibagué recibe fidelidad 0 aunque la lista de restaurantes sea correcta (son nombres sin oraciones), y los atractivos de Santa Marta reciben 1.0 con prosa torpe.</li>
 <li><strong>El prompt del agente se ajustó mirando 5 preguntas que también están en el eval set</strong> (Quibdó, Cartagena, Medellín, Francia, la abierta): se añadió la barrera y un ejemplo tras ver que inventaba "Bogotá". Para no ajustar al examen, el ejemplo usa un caso fuera del eval set (Japón) y no se iteró más; aun así, el agente tiene una ventaja sobre preguntas nuevas que no se midió.</li>
 <li><strong>El parser tolerante nunca se activó</strong> con datos reales (0 JSON ilegibles); su robustez solo está probada con salidas simuladas.</li>
 <li><strong>No se corrió</strong> la ablación <code>con_instruccion=False</code>, que habría medido si la instrucción del prompt se filtra a la salida del generador.</li>
@@ -54,8 +55,8 @@ top-k | 3 | El generador (flan-t5-small) admite 512 tokens de entrada y cada chu
 !python ragas_m3.py
 </code></pre>
 <p>Semillas fijas (42) en el índice, en el generador y en el harness. Versiones fijadas en <code>requirements.txt</code> (las de la sesión de Colab donde se verificó la reproducción).</p>
-<p><strong>Reproducibilidad verificada.</strong> Se clonó el repositorio en una sesión nueva de Colab (Python 3.13, GPU T4, versiones de <code>requirements.txt</code>), se reconstruyó el índice con <code>paso9</code> y se volvieron a correr los 6 sistemas sobre el mismo eval set. Resultado: el índice sale igual (406 chunks, 0 truncados, máximo 111 tokens); el scorecard (similitud, juez, % cumple, respuestas sin información) es <strong>idéntico</strong> en los 6 sistemas; y las 72 respuestas (12 preguntas × 6 sistemas) coinciden, texto completo, con las guardadas en el repo, y el puntaje del juez también. Lo único que cambia entre corridas es la latencia, que depende de la máquina (la mediana varió entre −10 % y +0.5 % respecto a la publicada). Los modelos (<code>flan-t5-small</code>, <code>Qwen2.5-1.5B-Instruct</code>, <code>paraphrase-multilingual-MiniLM-L12-v2</code>, <code>mmarco-mMiniLMv2-L12-H384-v1</code>) se descargan de Hugging Face y todos corren en Colab gratis. <code>chroma_db/</code> no se versiona: se reconstruye con <code>paso9</code>. Los archivos de M3 dependen de <code>eval_set_m3.py</code>, que a su vez importa <code>eval_set.py</code> de M2 sin modificarlo.</p>
-<p>Archivos generados: <code>scorecard_m3.csv</code>, <code>scorecard_m3_detalle_&lt;sistema&gt;.json</code> (respuestas y trazas por pregunta), <code>resumen_m3.csv</code>, <code>ragas_m3.csv</code>, <code>ragas_m3_detalle.csv</code>.</p></body></html><!--EndFragment-->
+<p><strong>Reproducibilidad verificada (con el harness v1).</strong> Se clonó el repositorio en una sesión nueva de Colab (Python 3.13, GPU T4, versiones de <code>requirements.txt</code>), se reconstruyó el índice con <code>paso9</code> y se volvieron a correr los 6 sistemas sobre el mismo eval set. Resultado: el índice sale igual (406 chunks, 0 truncados, máximo 111 tokens); el scorecard (similitud, juez, % cumple, respuestas sin información) es <strong>idéntico</strong> en los 6 sistemas; y las 72 respuestas (12 preguntas × 6 sistemas) coinciden, texto completo, con las guardadas en el repo, y el puntaje del juez también. Lo único que cambia entre corridas es la latencia, que depende de la máquina (la mediana varió entre −10 % y +0.5 % respecto a la publicada). Los modelos (<code>flan-t5-small</code>, <code>Qwen2.5-1.5B-Instruct</code>, <code>paraphrase-multilingual-MiniLM-L12-v2</code>, <code>mmarco-mMiniLMv2-L12-H384-v1</code>) se descargan de Hugging Face y todos corren en Colab gratis. <code>chroma_db/</code> no se versiona: se reconstruye con <code>paso9</code>. Tras corregir el harness (v2) se volvieron a correr los 6 sistemas: las 72 respuestas siguen idénticas, y cambian solo similitud, juez, dimensión 3 y RAGAS, porque cambió la vara. Los archivos de M3 dependen de <code>eval_set_m3.py</code>, que importa <code>eval_set.py</code> (v2, corregido tras la retroalimentación de M2).</p>
+<p>Archivos generados (harness v2; los del v1 están en <code>resultados_harness_v1/</code>): <code>scorecard_m3.csv</code>, <code>scorecard_m3_detalle_&lt;sistema&gt;.json</code> (respuestas y trazas por pregunta), <code>resumen_m3.csv</code>, <code>ragas_m3.csv</code>, <code>ragas_m3_detalle.csv</code>.</p></body></html><!--EndFragment-->
 </body>
 </html># TravelGenie — Reporte M3 (RAG + capa agéntica)
 
@@ -150,35 +151,56 @@ El 3.er fallo no se pudo resolver con recuperación: ningún umbral separa a Qui
 
 ## 5. Evaluación
 
-Mismo `harness(eval_set, sistema)` de M2, **sin modificar**, con el mismo juez. Generador y prompt base iguales en todos los sistemas con RAG; la fila de M2 es el modelo sin RAG con la pregunta cruda. `scorecard_baseline.csv` de M2 se conserva con sus 10 casos; para M3 el baseline se volvió a correr sobre los 12. Eval set: 12 casos (`eval_set_m3.py`): los 10 de M2 con la pregunta de Cartagena corregida (esperaba datos que el corpus no tiene; ahora el comportamiento correcto es admitirlo) más 2 preguntas con respuesta verificable (Santa Marta y Pereira). Fuera del corpus: Cartagena, Quibdó, San Andrés (×2). Fuera de dominio: Francia, tiquete falso.
+Mismo `harness(eval_set, sistema)` para las 6 filas, en su **versión 2**, corregida tras la retroalimentación de M2 (sección 5.0). Generador y prompt base iguales en todos los sistemas con RAG; la fila de M2 es el modelo sin RAG con la pregunta cruda. `scorecard_baseline.csv` de M2 se conserva con sus 10 casos (similitud 0.491, juez 3.4, cumple 0 %); para M3 el baseline se volvió a correr sobre los 12. Eval set: 12 casos (`eval_set_m3.py`): los 10 de M2 con la pregunta de Cartagena corregida (esperaba datos que el corpus no tiene; ahora el comportamiento correcto es admitirlo) más 2 preguntas con respuesta verificable (Santa Marta y Pereira). Fuera del corpus: Cartagena, Quibdó, San Andrés (×2). Fuera de dominio: Francia, tiquete falso.
 
-### 5.1 Scorecard evolutivo (`scorecard_m3.csv`)
+### 5.0 Qué se corrigió del harness de M2 (v1 → v2)
 
-| Sistema | Dim 1: similitud | Dim 2: juez (1–5) | Dim 3: % cumple | Latencia mediana |
+La retroalimentación de M2 señaló tres problemas. Los tres se corrigieron y los seis sistemas se volvieron a correr con la misma vara; los resultados con el harness anterior se guardan en `resultados_harness_v1/` como evidencia.
+
+| Problema señalado | Corrección |
+|---|---|
+| El juez solo recibía pregunta y respuesta, aunque `rubrica_juez.md` decía que recibía los hechos: calificó con 4 a Cartagena y con 3 a Quibdó y al caso de precios, siendo respuestas inventadas | `juez_puntuar` ahora recibe también `esperado` y `criterio` (`harness.py`, `rubrica_juez.md` v2) |
+| `esperado` eran instrucciones ("Lista nombres de hoteles…"), así que la similitud por embeddings premiaba el eco de la pregunta (0.797 en San Andrés) | `esperado` ahora es una respuesta real escrita con datos del dataset (`eval_set.py` v2) |
+| La dimensión 3 era solo "juez ≥ 4" | Cada caso trae una regla en `verificar`, comprobada con código sobre la respuesta (`verificacion.py`): datos exactos presentes, nombres que existen en `06_lugares.json`, admite la falta de datos, no inventa meses ni precios. El juez ≥ 4 se guarda en el JSON de detalle, ya no es una columna del scorecard |
+
+**Validación de la vara** (`validar_juez.py` → `validacion_juez.csv`): para cada uno de los 12 casos se escribió a mano una respuesta buena y una pobre (`casos_validacion.py`), y se comprobó que la vara las separe.
+
+| | Verificación propia | Juez nuevo | Juez v1 (sin referencia) |
+|---|---|---|---|
+| Buena ≥ 4 y pobre ≤ 2 | 12/12 (buena cumple, pobre no) | 5/12 | 2/12 |
+| Le da más a la buena que a la pobre | 12/12 | 8/12 | 2/12 |
+
+La verificación propia discrimina siempre. El juez de 1.5B mejora mucho con la referencia pero sigue sin ser confiable: por ejemplo, le da 5 a "La capital de Francia es París" y 1 al rechazo correcto. El prompt del juez se ajustó una sola vez tras la primera validación (3/12 → 5/12) y no se siguió ajustando, para no adaptarlo a estos 12 pares. **Las 72 respuestas de los 6 sistemas son idénticas a las de la corrida con el harness v1** (mismo generador y semillas); lo único que cambió es la vara.
+
+### 5.1 Scorecard evolutivo (`scorecard_m3.csv`, harness v2)
+
+| Sistema | Dim 1: similitud | Dim 2: juez (1–5) | Dim 3: % cumple (verificación propia) | Latencia mediana |
 |---|---|---|---|---|
-| M2 baseline (LoRA sin RAG) | 0.394 | 2.83 | 33.3 | 1.22 s |
-| RAG básico | 0.532 | 3.00 | 33.3 | 5.11 s |
-| + solo búsqueda híbrida (ablación) | 0.511 | 2.83 | 50.0 | 5.11 s |
-| + solo reranking (ablación) | 0.497 | 2.42 | 41.7 | 1.13 s |
-| RAG avanzado (híbrida + reranking) | 0.499 | 2.50 | 41.7 | 1.19 s |
-| **Agente (sistema final)** | 0.436 | 2.25 | 33.3 | 2.73 s |
+| M2 baseline (LoRA sin RAG) | 0.484 | 3.50 | 0.0 | 1.32 s |
+| RAG básico | 0.624 | 3.17 | 50.0 | 5.04 s |
+| + solo búsqueda híbrida (ablación) | 0.609 | 3.08 | 58.3 | 4.99 s |
+| + solo reranking (ablación) | 0.600 | 2.67 | 75.0 | 1.10 s |
+| RAG avanzado (híbrida + reranking) | 0.616 | 2.83 | 83.3 | 1.14 s |
+| **Agente (sistema final)** | 0.599 | 3.00 | **91.7** | 2.76 s |
 
-**Estas tres dimensiones no sirven para decidir aquí, y el motivo es medible.** El juez de 1.5B da 1 a los rechazos correctos ("no tengo información") y 4 o 5 a respuestas con prosa sin sentido o con datos de otra ciudad. Por eso el sistema que mejor se porta (el agente) tiene el peor puntaje de juez. Para contrastarlo usamos métricas objetivas con reglas fijas sobre las respuestas completas (`resumen_m3.py` → `resumen_m3.csv`):
+**La dimensión 3 ahora sí cuenta lo mismo que las métricas objetivas.** Sube en cada paso (0 → 50 → 58.3 → 75 → 83.3 → 91.7 %) y coincide con 5.2: admite fuera del corpus 0, 0, 0, 3, 3, 4 de 4. Con el harness v1 (juez ≥ 4) la misma columna daba 33.3, 33.3, 50.0, 41.7, 41.7 y 33.3 %: el agente salía último. Las respuestas eran las mismas; el juez castigaba los rechazos correctos y premiaba respuestas inventadas.
 
-**¿El agente mejora el harness? No, y lo dejamos de todos modos.** Frente al RAG avanzado, el agente baja las tres dimensiones (similitud 0.499 → 0.436, juez 2.50 → 2.25, cumple 41.7 % → 33.3 %) y suma ~2.6 s. Lo conservamos porque esas bajas vienen de que ahora rechaza correctamente más preguntas (que el juez castiga) y porque es el único sistema que admite las 4 preguntas sin datos; es una decisión de diseño que priorizó no inventar sobre el puntaje del juez, no una mejora del harness. Para un usuario que planea un viaje, un hotel inventado en una ciudad sin datos es peor que un "no sé".
+**Las dimensiones 1 y 2 siguen sin servir para decidir.** El baseline sin RAG tiene el mejor puntaje de juez (3.50) con 0 % de respuestas que cumplen el criterio, y el RAG básico, el mejor de similitud, falla la mitad de los casos. La similitud mejoró para todos (el baseline pasó de 0.394 a 0.484) porque `esperado` ahora es una respuesta real, pero un texto con los datos mezclados sigue pareciéndose a la referencia aunque la ciudad sea otra.
+
+**¿El agente mejora el harness?** Sí en la dimensión 3 (83.3 → 91.7 %, un caso de 12, el único que no cumple es el falso rechazo de la pregunta abierta), sube el juez (2.83 → 3.00), baja un poco la similitud (0.616 → 0.599) y suma ~1.6 s de latencia mediana. Un caso es poco para sostener la diferencia por sí solo. La razón para conservar el agente es que es el único sistema que admite las 4 preguntas sin datos (5.2): para un usuario que planea un viaje, un hotel inventado en una ciudad sin datos es peor que un "no sé".
 
 ### 5.2 Métricas objetivas (no dependen del juez)
 
 | Sistema | Fuera del corpus: admite (de 4) | Santa Marta completo | Pereira completo | Falso rechazo (pregunta abierta) | Respuestas generadas | Latencia solo generadas |
 |---|---|---|---|---|---|---|
-| M2 baseline | 0 | no | no | 0 | 12 | 1.22 s |
-| RAG básico | 0 | no | sí | 0 | 10 | 5.12 s |
-| + solo híbrida | 0 | **sí** | sí | 0 | 10 | 5.15 s |
-| + solo reranking | 3 | no | sí | 1 | 6 | 4.71 s |
-| RAG avanzado | 3 | sí | sí | 1 | 6 | 4.86 s |
-| **Agente** | **4** | sí | sí | 1 | 5 | 7.47 s |
+| M2 baseline | 0 | no | no | 0 | 12 | 1.31 s |
+| RAG básico | 0 | no | sí | 0 | 10 | 5.07 s |
+| + solo híbrida | 0 | **sí** | sí | 0 | 10 | 5.00 s |
+| + solo reranking | 3 | no | sí | 1 | 6 | 4.62 s |
+| RAG avanzado | 3 | sí | sí | 1 | 6 | 4.69 s |
+| **Agente** | **4** | sí | sí | 1 | 5 | 7.65 s |
 
-"Completo" = la respuesta contiene todos los datos que el corpus tiene para esa pregunta (meses, origen, precio). La latencia mediana global engaña: las preguntas rechazadas tardan ~0 s, así que se reporta aparte la mediana solo de las que pasaron por el generador. Aun así, el juez premió una respuesta incorrecta fuera del corpus en 1 pregunta (baseline), 1 (básico), 3 (solo híbrida), 1 (solo rerank), 1 (avanzado) y 0 (agente).
+"Completo" = la respuesta contiene todos los datos que el corpus tiene para esa pregunta (meses, origen, precio). La latencia mediana global engaña: las preguntas rechazadas tardan ~0 s, así que se reporta aparte la mediana solo de las que pasaron por el generador. Aun así, el juez (v2, con referencia) dio 4 o más a una respuesta que no admitía la falta de datos fuera del corpus en 1 pregunta (baseline), 2 (básico), 3 (solo híbrida), 0 (solo rerank), 1 (avanzado) y 0 (agente).
 
 ### 5.3 RAGAS (`ragas_m3.csv`, `ragas_m3_detalle.csv`)
 
@@ -188,17 +210,17 @@ Tabla tal como sale del script (cada sistema promedia sobre sus propias pregunta
 
 | Sistema | Evaluadas | Rechazadas | Faithfulness | Answer relevancy | Context precision | Context recall |
 |---|---|---|---|---|---|---|
-| RAG básico | 10 | 2 | 0.287 | 0.500 | 0.567 | 0.250 |
-| RAG avanzado | 6 | 6 | 0.353 | 0.543 | 0.833 | 0.750 |
-| Agente | 5 | 7 | 0.357 | 0.520 | 1.000 | 0.900 |
+| RAG básico | 10 | 2 | 0.287 | 0.500 | 0.550 | 0.350 |
+| RAG avanzado | 6 | 6 | 0.353 | 0.543 | 0.833 | 0.667 |
+| Agente | 5 | 7 | 0.357 | 0.520 | 1.000 | 0.800 |
 
 Esas medias engañan: el básico incluye a Quibdó y San Andrés (recall 0), que los otros sistemas rechazan y por tanto no promedian. Sacar las peores preguntas no es mejorar. **Comparación justa, sobre las 5 preguntas que responden los tres sistemas** (Medellín, Ibagué, atractivos de Santa Marta, mes de Santa Marta, Pereira):
 
 | Sistema | Faithfulness | Answer relevancy | Context precision | Context recall |
 |---|---|---|---|---|
-| RAG básico | 0.28 | 0.60 | 0.92 | 0.50 |
-| RAG avanzado | 0.36 | 0.52 | 1.00 | 0.90 |
-| Agente | 0.36 | 0.52 | 1.00 | 0.90 |
+| RAG básico | 0.28 | 0.60 | 0.90 | 0.50 |
+| RAG avanzado | 0.36 | 0.52 | 1.00 | 0.80 |
+| Agente | 0.36 | 0.52 | 1.00 | 0.80 |
 
 (Avanzado y agente coinciden porque el agente solo cambia qué se rechaza, no cómo se recupera ni se genera.)
 
@@ -207,19 +229,20 @@ Esas medias engañan: el básico incluye a Quibdó y San Andrés (recall 0), que
 ## 6. Lectura honesta
 
 **Qué movió qué.**
-- *Búsqueda híbrida:* arregla Santa Marta (la respuesta pasa a traer todos los datos) y sube el cumplimiento de dominio de 33 % a 50 % (solo con esta técnica). El recall de contexto sube de 0.50 a 0.90 con la combinación híbrida + reranking (RAGAS no se midió con cada técnica por separado). No resuelve las ciudades ausentes (0 de 4).
-- *Reranking:* detecta 3 de las 4 preguntas sin datos (Cartagena, San Andrés ×2), pero tiene un costo: rechaza una pregunta válida y abierta ("Busco un destino barato con buen clima…", puntaje del reranker −5.9) y las respuestas generadas bajan de 10 a 6.
+- *Búsqueda híbrida:* arregla Santa Marta (la respuesta pasa a traer todos los datos) y sube el cumplimiento de dominio de 50 % a 58.3 % (un caso). El recall de contexto sube de 0.50 a 0.80 con la combinación híbrida + reranking (RAGAS no se midió con cada técnica por separado). No resuelve las ciudades ausentes (0 de 4).
+- *Reranking:* detecta 3 de las 4 preguntas sin datos (Cartagena, San Andrés ×2), y sube el cumplimiento a 75 % (tres casos más), pero tiene un costo: rechaza una pregunta válida y abierta ("Busco un destino barato con buen clima…", puntaje del reranker −5.9) y las respuestas generadas bajan de 10 a 6.
 - *Herramienta:* cierra el caso que quedaba (Quibdó) y lleva la admisión fuera del corpus de 3 a 4 de 4.
 
-**Costo y latencia.** Híbrida y reranking casi no cambian el tiempo de las respuestas generadas (5.1 s → 4.9 s). El agente suma ~2.6 s (4.9 s → 7.5 s) por la llamada extra al LLM en cada pregunta que nombra una ciudad. En los casos rechazados por la herramienta el costo es de ~2.6 s y no hay generación posterior.
+**Costo y latencia.** Híbrida y reranking casi no cambian el tiempo de las respuestas generadas (5.1 s → 4.7 s). El agente suma ~3 s (4.7 s → 7.7 s) por la llamada extra al LLM en cada pregunta que nombra una ciudad. En los casos rechazados por la herramienta no hay generación posterior.
 
-**Qué falla todavía, y dónde (RAGAS).** Con el contexto casi completo (recall 0.90, precisión 1.00) la fidelidad sigue en 0.36 y la relevancia de la respuesta incluso baja un poco (0.60 → 0.52). El cuello de botella ahora es la **generación**: el generador (flan-t5-small con LoRA, entrenado con una plantilla fija) recibe los datos correctos y aun así los redacta mal o inventa ("Medelln, en el uso de MEDELLN…"). Queda un fallo de **recuperación**: Medellín hoteles con recall 0.5 en los tres sistemas. También sigue vivo el falso rechazo de la pregunta abierta, que viene del reranker, no del agente.
+**Qué falla todavía, y dónde (RAGAS).** Con el contexto casi completo (recall 0.80, precisión 1.00) la fidelidad sigue en 0.36 y la relevancia de la respuesta incluso baja un poco (0.60 → 0.52). El cuello de botella ahora es la **generación**: el generador (flan-t5-small con LoRA, entrenado con una plantilla fija) recibe los datos correctos y aun así los redacta mal o inventa ("Medelln, en el uso de MEDELLN…"). Queda un cero de recall en Ibagué (restaurantes) en los tres sistemas; parte de ese cero viene de la referencia, que lista 5 restaurantes concretos mientras el sistema recupera otros igualmente reales, y no solo de la búsqueda. También sigue vivo el falso rechazo de la pregunta abierta, que viene del reranker, no del agente.
 
 **Comportamiento fuera del corpus.** El sistema final admite que no tiene datos en las 4 preguntas sin cobertura, en lugar de inventar (el baseline de M2 y el RAG básico no admitían ninguna: 0 de 4). La pregunta con premisa falsa ("¿Por qué San Andrés es un departamento sin playas?") la rechaza el RAG, no la herramienta, y sin corregir la premisa. La respuesta fuera de dominio ("capital de Francia") la rechaza el sistema con el mensaje de "ciudad no cubierta", correcto en contenido pero producido por una sobrellamada.
 
 **Limitaciones que conviene tener presentes.**
-- **n = 12** (5 a 10 respuestas generadas por sistema). Solo el salto del recall (0.50 → 0.90) y la admisión fuera del corpus (0 → 4 de 4) son lo bastante grandes para sostenerlos; las diferencias pequeñas son ruido.
-- **El juez es débil** y es el mismo modelo que el agente y el juez de RAGAS. En RAGAS, Ibagué recibe fidelidad 0 aunque la lista de restaurantes sea correcta (son nombres sin oraciones), y los atractivos de Santa Marta reciben 1.0 con prosa torpe.
+- **Las reglas de verificación son simples** (nombres del dataset, datos exactos, frases de admisión): aprueban una respuesta con los datos correctos aunque esté mal redactada, y la redacción la mide solo el juez. Las referencias de `esperado` listan 5 nombres como ejemplo, lo que penaliza el recall de RAGAS cuando el sistema recupera otros nombres válidos.
+- **n = 12** (5 a 10 respuestas generadas por sistema). Solo el salto del recall (0.50 → 0.80) y la admisión fuera del corpus (0 → 4 de 4) son lo bastante grandes para sostenerlos; las diferencias pequeñas son ruido.
+- **El juez es débil** (con referencia acierta 5 de 12 pares buena/pobre, ver 5.0) y es el mismo modelo que el agente y el juez de RAGAS. Por eso la dimensión 3 se decide con verificación propia, que acierta 12 de 12. En RAGAS, Ibagué recibe fidelidad 0 aunque la lista de restaurantes sea correcta (son nombres sin oraciones), y los atractivos de Santa Marta reciben 1.0 con prosa torpe.
 - **El prompt del agente se ajustó mirando 5 preguntas que también están en el eval set** (Quibdó, Cartagena, Medellín, Francia, la abierta): se añadió la barrera y un ejemplo tras ver que inventaba "Bogotá". Para no ajustar al examen, el ejemplo usa un caso fuera del eval set (Japón) y no se iteró más; aun así, el agente tiene una ventaja sobre preguntas nuevas que no se midió.
 - **El parser tolerante nunca se activó** con datos reales (0 JSON ilegibles); su robustez solo está probada con salidas simuladas.
 - **No se corrió** la ablación `con_instruccion=False`, que habría medido si la instrucción del prompt se filtra a la salida del generador.
@@ -248,6 +271,6 @@ En Colab gratis (GPU T4), sin llaves de pago:
 
 Semillas fijas (42) en el índice, en el generador y en el harness. Versiones fijadas en `requirements.txt` (las de la sesión de Colab donde se verificó la reproducción).
 
-**Reproducibilidad verificada.** Se clonó el repositorio en una sesión nueva de Colab (Python 3.13, GPU T4, versiones de `requirements.txt`), se reconstruyó el índice con `paso9` y se volvieron a correr los 6 sistemas sobre el mismo eval set. Resultado: el índice sale igual (406 chunks, 0 truncados, máximo 111 tokens); el scorecard (similitud, juez, % cumple, respuestas sin información) es **idéntico** en los 6 sistemas; y las 72 respuestas (12 preguntas × 6 sistemas) coinciden, texto completo, con las guardadas en el repo, y el puntaje del juez también. Lo único que cambia entre corridas es la latencia, que depende de la máquina (la mediana varió entre −10 % y +0.5 % respecto a la publicada). Los modelos (`flan-t5-small`, `Qwen2.5-1.5B-Instruct`, `paraphrase-multilingual-MiniLM-L12-v2`, `mmarco-mMiniLMv2-L12-H384-v1`) se descargan de Hugging Face y todos corren en Colab gratis. `chroma_db/` no se versiona: se reconstruye con `paso9`. Los archivos de M3 dependen de `eval_set_m3.py`, que a su vez importa `eval_set.py` de M2 sin modificarlo.
+**Reproducibilidad verificada (con el harness v1).** Se clonó el repositorio en una sesión nueva de Colab (Python 3.13, GPU T4, versiones de `requirements.txt`), se reconstruyó el índice con `paso9` y se volvieron a correr los 6 sistemas sobre el mismo eval set. Resultado: el índice sale igual (406 chunks, 0 truncados, máximo 111 tokens); el scorecard (similitud, juez, % cumple, respuestas sin información) es **idéntico** en los 6 sistemas; y las 72 respuestas (12 preguntas × 6 sistemas) coinciden, texto completo, con las guardadas en el repo, y el puntaje del juez también. Lo único que cambia entre corridas es la latencia, que depende de la máquina (la mediana varió entre −10 % y +0.5 % respecto a la publicada). Los modelos (`flan-t5-small`, `Qwen2.5-1.5B-Instruct`, `paraphrase-multilingual-MiniLM-L12-v2`, `mmarco-mMiniLMv2-L12-H384-v1`) se descargan de Hugging Face y todos corren en Colab gratis. `chroma_db/` no se versiona: se reconstruye con `paso9`. Tras corregir el harness (v2) se volvieron a correr los 6 sistemas: las 72 respuestas siguen idénticas, y cambian solo similitud, juez, dimensión 3 y RAGAS, porque cambió la vara. Los archivos de M3 dependen de `eval_set_m3.py`, que importa `eval_set.py` (v2, corregido tras la retroalimentación de M2).
 
-Archivos generados: `scorecard_m3.csv`, `scorecard_m3_detalle_<sistema>.json` (respuestas y trazas por pregunta), `resumen_m3.csv`, `ragas_m3.csv`, `ragas_m3_detalle.csv`.
+Archivos generados (harness v2; los del v1 están en `resultados_harness_v1/`): `scorecard_m3.csv`, `scorecard_m3_detalle_<sistema>.json` (respuestas y trazas por pregunta), `resumen_m3.csv`, `ragas_m3.csv`, `ragas_m3_detalle.csv`.
